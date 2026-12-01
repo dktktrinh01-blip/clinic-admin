@@ -1,17 +1,20 @@
-# Mẫu override DEV (VM 220). Không dùng ở prod.
-# Quy tắc: mọi cổng chỉ publish 127.0.0.1 (Docker vượt UFW). Ra tailnet: tailscale serve --bg --https=8447 http://127.0.0.1:8047
+# Chỉ DEV (VM 220) — Docker Compose tự đọc file này. Prod KHÔNG dùng (COMPOSE_FILE=compose.yml:compose.prod.yml).
+# Cổng chỉ 127.0.0.1 (Docker vượt UFW). Ra tailnet: tailscale serve --bg --https=8447 http://127.0.0.1:8047
 services:
   app:
     build:
+      context: .
+      dockerfile: docker/app/Dockerfile
       target: dev
+      args:
+        UID: ${HOST_UID:-1000}
+        GID: ${HOST_GID:-1000}
     ports:
-      - "127.0.0.1:8047:8080"   # đổi 8047 theo REGISTRY.md; tailscale serve :8447 → đây
+      - "127.0.0.1:8047:8080"
     volumes:
       - .:/app                  # code mount để sửa trực tiếp khi dev
-    environment:
-      APP_ENV: local
-      APP_DEBUG: "true"
-      APP_URL: https://dev-lab.tail57f8f9.ts.net:8447
 
   postgres:
-    ports: !reset []            # không publish DB (Compose GỘP danh sách – `[]` không xoá cổng của compose.yml); xem DB: docker compose exec postgres psql …
+    # Không publish DB. Xem: docker compose exec postgres psql -U clinic_admin clinic_admin
+    volumes:
+      - ./docker/postgres/10-create-test-db.sql:/docker-entrypoint-initdb.d/10-create-test-db.sql:ro   # DB clinic_admin_test cho test
