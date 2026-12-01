@@ -3,11 +3,11 @@
 Quy tắc chung: xem `assistant/memory/CLAUDE.md` (bản gốc, tầng 0); dưới đây chỉ là phần riêng của dự án.
 
 ## App là gì
-- App quản trị Nha khoa Thiên Thanh (vùng Vàng – `infra/conventions/DATA-ZONES.md`): giấy tờ - <1–3 dòng: làm gì, cho ai>. hạn, việc, người nhận tin, Data API. Dùng chung cho anh + nhân viên theo vai trò.
+- App quản trị Nha khoa Thiên Thanh (vùng Vàng – `infra/conventions/DATA-ZONES.md`): giấy tờ & hạn, việc, người nhận tin, Data API. Dùng chung cho anh + nhân viên theo vai trò.
 
 ## Nơi chạy
 - Dev: VM 220 `/data/projects/clinic-admin` – https://dev-lab.tail57f8f9.ts.net:8447 (`dev-switch clinic-admin`).
-- Prod: <VM 230 `/srv/clinic-admin` | VM 200 `/opt/…`> – <URL>. Deploy: tag `v*` → `deploy.sh` (skill `release`).
+- Prod: VM 230 `/srv/clinic-admin` – https://apps-prod.tail57f8f9.ts.net:8447 (← 127.0.0.1:8082). Deploy: tag `v*` → `deploy.sh` (skill `release`).
 
 ## Stack
 - Laravel + Filament / PHP 8.4 / Postgres / Redis (khuôn như Tools Hub); package `infra/conventions/template/data-api`. Compose project `clinic-admin`; service `app`, `postgres`, `redis`.
