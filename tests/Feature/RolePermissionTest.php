@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Enums\TaskStatus;
 use App\Filament\Resources\Tasks\Pages\ListTasks;
+use App\Filament\Resources\Tasks\Pages\ViewTask;
 use App\Models\Task;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,6 +35,41 @@ class RolePermissionTest extends TestCase
         $this->get('/admin/tasks/'.$other->id)->assertNotFound(); // lọc khỏi truy vấn → 404
         $this->get('/admin/tasks/create')->assertForbidden();
         $this->get('/admin/tasks/'.$mine->id.'/edit')->assertForbidden();
+    }
+
+    /** Lễ tân / Bác sĩ / Phụ tá: chỉ thấy + đổi trạng thái việc của chính mình (ADR-001 bổ sung 01/12). */
+    public function test_nhan_vien_chi_doi_trang_thai_viec_cua_minh(): void
+    {
+        $chu = $this->userWithRole(Roles::CHU);
+        foreach ([Roles::LE_TAN, Roles::BAC_SI, Roles::PHU_TA] as $role) {
+            $me = $this->userWithRole($role);
+            $peer = $this->userWithRole($role);
+            $mine = Task::factory()->create(['assigned_by' => $chu->id]);
+            $mine->assignees()->attach($me);
+            $other = Task::factory()->create(['assigned_by' => $chu->id]);
+            $other->assignees()->attach($peer);
+
+            $this->assertTrue($me->can('changeStatus', $mine), $role);
+            $this->assertFalse($me->can('changeStatus', $other), $role);
+            $this->assertFalse($me->can('view', $other), $role);
+
+            $this->actingAs($me);
+            Livewire::test(ListTasks::class)
+                ->assertCanNotSeeTableRecords([$other])
+                ->assertTableActionVisible('done', $mine)
+                ->callTableAction('ack', $mine);
+            $this->assertSame(TaskStatus::DaXem, $mine->fresh()->status, $role);
+
+            Livewire::test(ViewTask::class, ['record' => $mine->getRouteKey()])
+                ->assertActionVisible('done')
+                ->callAction('done');
+            $this->assertSame(TaskStatus::Xong, $mine->fresh()->status, $role);
+
+            // việc người khác: không mở được trang xem → không có nút đổi trạng thái
+            $this->get('/admin/tasks/'.$other->id)->assertNotFound();
+            $this->assertSame(TaskStatus::Moi, $other->fresh()->status, $role);
+            $this->assertDatabaseMissing('task_logs', ['task_id' => $other->id, 'user_id' => $me->id]);
+        }
     }
 
     public function test_le_tan_khong_vao_giay_to_tai_khoan_phan_quyen(): void

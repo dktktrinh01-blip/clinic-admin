@@ -37,6 +37,17 @@ và một Data API để n8n / thư ký đọc – ghi có kiểm soát. clinic-
    (`php artisan push:vapid`; trống = tắt gửi). Gửi khi có việc mới giao cho người nhận.
 9. Pha 1 chưa có worker/scheduler (queue `sync`); nhắc theo lịch do **n8n** gọi Data API.
 
+## Quyết định bổ sung (anh chốt 01/12/2026, qua tổng quản CT 221)
+10. **Chặn người này xem / thao tác việc người kia.** Lệnh `POST commands/tasks.ack|tasks.done|tasks.snooze` **bắt buộc `by`** (email đăng nhập
+    hoặc `chat_email` người nhận tin). Thiếu `by` → **422**. `by` phải là **người nhận** của việc, **người giao**, hoặc **Chủ**
+    (tài khoản đang hoạt động) – không thì **403** `{"error":"not_assignee"}` (email lạ cũng 403). Thứ tự kiểm: 422 → 404 → 403 → 409.
+    Thư ký có `tasks.view_all` nhưng không phải người nhận / người giao → vẫn 403 qua API.
+    Giao diện: Lễ tân / Bác sĩ / Phụ tá chỉ thấy + đổi trạng thái việc của chính mình (đã đúng từ pha 1 – `Task::visibleTo`, `TaskPolicy::changeStatus`; thêm test).
+    `GET tasks?assignee=` giữ nguyên (n8n cần).
+11. **Luật che tên bệnh nhân** (vùng Đỏ → Vàng) đổi: chữ đầu luôn chỉ còn ký tự đầu; hiện đủ tối đa 2 chữ cuối
+    (`T.` · `N. An` · `H. Lê Trình` · `H. L. Hải Trình`). clinic-admin hiện **không** nhận / che tên bệnh nhân
+    (`summaries` chỉ nhận mã + số, trường lạ → 422) → không có code phải sửa; luật gốc ở `infra/conventions/DATA-ZONES.md`.
+
 ## Lý do
 - Cùng khuôn Tools Hub → build/deploy/backup quen thuộc; DB riêng → sự cố không lan, quyền nằm ở app (DATA-ZONES luật 3–5).
 - Một chỗ đổi trạng thái việc + nhật ký → giao diện và n8n cho kết quả như nhau, truy vết được.
