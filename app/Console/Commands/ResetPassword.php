@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\User;
+use App\Support\OwnerEmail;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+/** Đặt lại mật khẩu 1 tài khoản: mật khẩu ngẫu nhiên in 1 lần; nhật ký ghi ai/khi nào, KHÔNG ghi mật khẩu. */
+class ResetPassword extends Command
+{
+    protected $signature = 'app:reset-password {email : Email đăng nhập}';
+
+    protected $description = 'Đặt lại mật khẩu (ngẫu nhiên, in 1 lần)';
+
+    public function handle(): int
+    {
+        $raw = (string) $this->argument('email');
+        $email = OwnerEmail::normalize($raw);
+        if ($email === null) {
+            $this->error('Email không hợp lệ: "'.$raw.'".');
+
+            return self::FAILURE;
+        }
+        $user = User::whereRaw('lower(email) = ?', [$email])->first();
+        if (! $user) {
+            $this->error("Không có tài khoản {$email}.");
+
+            return self::FAILURE;
+        }
+
+        $password = Str::password(16, symbols: false);
+        $user->forceFill(['password' => $password, 'remember_token' => null])->save();
+        Log::info('app:reset-password – đã đặt lại mật khẩu', ['user_id' => $user->id, 'email' => $user->email]);
+
+        $this->line("Đã đặt lại mật khẩu id={$user->id} {$user->email}");
+        $this->line($password);
+        $this->warn('Mật khẩu chỉ hiện 1 lần – không ghi vào git / nhật ký. Đổi sau khi đăng nhập.');
+
+        return self::SUCCESS;
+    }
+}

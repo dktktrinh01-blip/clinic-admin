@@ -24,6 +24,7 @@ docker compose exec app php artisan db:seed          # dữ liệu GIẢ (*@dev.
 docker compose exec app vendor/bin/pint               # định dạng code
 docker compose exec app php artisan data-api:token n8n --scope=read:tasks --scope=write:tasks.ack   # token in 1 lần
 docker compose exec app php artisan app:create-owner <email> "<tên>"                                # Chủ đầu tiên (prod)
+docker compose exec app php artisan app:reset-password <email>                                     # quên mật khẩu (in 1 lần)
 docker compose exec app php artisan push:vapid        # cặp khoá thông báo đẩy → .env
 ```
 - Test dùng DB `clinic_admin_test` (tạo bởi `docker/postgres/10-create-test-db.sql` khi volume trống).
@@ -36,6 +37,7 @@ docker compose exec app php artisan push:vapid        # cặp khoá thông báo 
 - Tổng quan: `docs/overview/` · Quyết định: `docs/decisions/` · Runbook: `docs/runbooks/` · Nhật ký: `docs/journal/YYYY-MM.md`.
 
 ## Status (5 mục gần nhất – cũ chuyển `docs/archive/status.md`)
+- 2026-12-01 – fix `app:create-owner` (email rỗng vẫn tạo user → nay validate, chữ thường, trùng báo lỗi) + lệnh mới `app:reset-password <email>`; 32 test xanh – PR `claude/20261201-fix-create-owner`
 - 2026-12-01 – bổ sung ADR-001 (10–11): `tasks.ack|done|snooze` bắt buộc `by` (người nhận/người giao/Chủ, khác → 403 `not_assignee`, thiếu → 422); test UI chỉ đổi việc của mình; 26 test xanh – cùng PR #1
 - 2026-12-01 – pha 1 (thợ VM 220): khung Laravel/Filament, vai trò, Giấy tờ & hạn, Việc, Người nhận tin, Data API, PWA push – PR `claude/20261201-clinic-admin-phase1`, 21 test xanh; chờ duyệt → deploy VM 230
 - 2026-12-01 – tạo repo từ `infra/conventions/template/` (phiên hạ tầng, lô tổng quản) – khung trống, chờ thợ dựng
