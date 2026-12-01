@@ -1,0 +1,20 @@
+{
+    "name": "infra/data-api",
+    "description": "Khuôn Data API dùng chung (/api/data/v1): token riêng từng bên gọi, scope, nhật ký – infra/conventions DATA-API.md",
+    "type": "library",
+    "version": "1.0.0",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.2",
+        "illuminate/support": "^11.0|^12.0|^13.0",
+        "illuminate/database": "^11.0|^12.0|^13.0",
+        "illuminate/http": "^11.0|^12.0|^13.0",
+        "illuminate/console": "^11.0|^12.0|^13.0"
+    },
+    "autoload": {
+        "psr-4": { "Infra\\DataApi\\": "src/" }
+    },
+    "extra": {
+        "laravel": { "providers": ["Infra\\DataApi\\DataApiServiceProvider"] }
+    }
+}

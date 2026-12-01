@@ -1,0 +1,49 @@
+# clinic-admin — cấu hình chung (khuôn Tools Hub). Biến ${...} lấy từ .env (dev) / .env.prod (prod).
+# Postgres + Redis RIÊNG trong stack, không publish ra ngoài.
+name: clinic-admin
+
+services:
+  app:
+    image: clinic-admin-app
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - clinic_admin_storage:/data/storage   # file scan giấy tờ (disk "scans")
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-clinic_admin}
+      POSTGRES_USER: ${DB_USERNAME:-clinic_admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD trong .env}
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - clinic_admin_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - clinic_admin_redis:/data
+    restart: unless-stopped
+
+volumes:
+  clinic_admin_pgdata:
+  clinic_admin_redis:
+  clinic_admin_storage:
