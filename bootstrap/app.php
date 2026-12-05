@@ -14,7 +14,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/admin/login');
-        $middleware->trustProxies(at: '*'); // sau tailscale serve (HTTPS) – như Tools Hub
+        // App chỉ nhận kết nối từ proxy Tailscale (prod: container `tailscale` Funnel; dev: tailscale serve trên host) → tin
+        // địa chỉ gửi tới; IP thật = mục phải nhất của X-Forwarded-For (proxy tự thêm, client không giả được). KHÔNG tin
+        // X-Forwarded-Host/Port (client gửi kèm được) – host/https lấy từ APP_URL (AppServiceProvider). ADR-002.
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO,
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

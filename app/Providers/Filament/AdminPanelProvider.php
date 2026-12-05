@@ -2,6 +2,9 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Login;
+use App\Http\Middleware\LogoutWhenIdle;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -27,7 +30,12 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login() // email + mật khẩu; không đăng ký tự do (Chủ tạo tài khoản)
+            ->login(Login::class) // email + mật khẩu + 2FA; không "ghi nhớ"; khoá khi sai nhiều lần; không đăng ký tự do
+            ->profile(isSimple: false) // đổi mật khẩu, quản lý 2FA / mã khôi phục
+            // 2FA TOTP BẮT BUỘC mọi user: chưa cài → bị đưa tới trang cài trước khi dùng (ADR-002)
+            ->multiFactorAuthentication([
+                AppAuthentication::make()->brandName('Nha khoa Thiên Thanh')->recoverable(),
+            ], isRequired: true)
             ->brandName(config('app.name', 'clinic-admin'))
             ->colors(['primary' => Color::Sky])
             ->sidebarCollapsibleOnDesktop()
@@ -46,6 +54,18 @@ class AdminPanelProvider extends PanelProvider
                 <meta name="vapid-public-key" content="{{ config('webpush.public_key') }}">
                 BLADE))
             ->renderHook(PanelsRenderHook::BODY_END, fn (): string => '<script src="/js/pwa.js" defer></script>')
+            // Tự đăng xuất khi không dùng: hết hạn → tải lại trang → LogoutWhenIdle đưa về đăng nhập (màn hình không còn dữ liệu)
+            ->renderHook(PanelsRenderHook::BODY_END, fn (): string => auth()->check() ? Blade::render(<<<'BLADE'
+                <script>
+                (() => {
+                    const ms = {{ (int) config('auth.idle_minutes', 20) }} * 60 * 1000 + 5000;
+                    let t;
+                    const arm = () => { clearTimeout(t); t = setTimeout(() => window.location.reload(), ms); };
+                    arm();
+                    document.addEventListener('livewire:init', () => Livewire.hook('request', () => arm()));
+                })();
+                </script>
+                BLADE) : '')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -57,6 +77,6 @@ class AdminPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
-            ->authMiddleware([Authenticate::class]);
+            ->authMiddleware([Authenticate::class, LogoutWhenIdle::class]);
     }
 }

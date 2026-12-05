@@ -1,12 +1,13 @@
-# Deploy clinic-admin lên VM 230 khi có tag v* (D3/D4, khuôn P10). Runner: forgejo-runner label apps-prod (host, user deploy-runner).
-# Workflow chỉ gọi script cố định trên máy prod; deploy.sh tự kiểm tag nằm trên main.
+# Deploy clinic-admin lên VM 200 khi có tag v* (D3/D4, ADR-002 clinic-admin). Runner: forgejo-runner label clinic-prod
+# (host, user deploy-runner, đăng ký org clinic). Workflow chỉ gọi script cố định trên máy prod, chạy dưới bsdadmin qua sudoers hẹp;
+# deploy.sh tự kiểm tag nằm trên main.
 name: deploy
 on:
   push:
     tags: ['v*']
 jobs:
   deploy:
-    runs-on: apps-prod
+    runs-on: clinic-prod
     steps:
       - name: deploy.sh
-        run: /srv/clinic-admin/deploy.sh "${{ github.ref_name }}"
+        run: sudo -n -u bsdadmin /opt/clinic-admin/deploy.sh "${{ github.ref_name }}"

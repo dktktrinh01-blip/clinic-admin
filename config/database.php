@@ -99,6 +99,23 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
+        // CHỈ ĐỌC: view `portal.*` trong DB nha khoa (clinic-manager ADR-057; ADR-002 clinic-admin).
+        // Role clinic_admin_ro chỉ có SELECT portal.* + default_transaction_read_only. KHÔNG migration nào chạy trên kết nối này.
+        // Dev/test: DB GIẢ nhakhoa_portal_dev (docker/postgres/20-portal-dev.sql). Truy vấn chỉ qua App\Services\PortalReader (ghi audit).
+        'portal' => [
+            'driver' => 'pgsql',
+            'host' => env('PORTAL_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('PORTAL_DB_PORT', env('DB_PORT', '5432')),
+            'database' => env('PORTAL_DB_DATABASE', 'nhakhoa_portal_dev'),
+            'username' => env('PORTAL_DB_USERNAME', 'clinic_admin_ro'),
+            'password' => env('PORTAL_DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'portal',
+            'sslmode' => env('PORTAL_DB_SSLMODE', 'prefer'),
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),

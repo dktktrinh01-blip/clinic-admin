@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Policies\OwnerOnlyPolicy;
 use App\Policies\RecipientManagePolicy;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Permission\Models\Role;
 
@@ -20,6 +21,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Prod sau Tailscale Funnel (TLS kết thúc ở container tailscale): luôn sinh URL https
+        if ($this->app->isProduction() && str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceRootUrl((string) config('app.url'));
+            URL::forceScheme('https');
+        }
+
         // Chủ: toàn quyền (kể cả phần chỉ Chủ). Tài khoản khoá: không quyền gì.
         Gate::before(function (User $user) {
             if (! $user->is_active) {

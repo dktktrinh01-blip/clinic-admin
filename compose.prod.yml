@@ -1,5 +1,7 @@
-# Chỉ PRODUCTION (VM 230 apps-prod, /srv/clinic-admin) — compose.yml + compose.prod.yml, deploy bằng deploy.sh (tag v*).
-# Biến môi trường (APP_KEY, DB_PASSWORD, VAPID_*…) trong /srv/clinic-admin/.env.prod (chỉ trên VM), KHÔNG commit.
+# Chỉ PRODUCTION (VM 200, /opt/clinic-admin, user bsdadmin) — compose.yml + compose.prod.yml, deploy bằng deploy.sh (tag v*).
+# Biến bí mật (APP_KEY, DB_PASSWORD, PORTAL_DB_PASSWORD, TS_AUTHKEY, VAPID_*) trong /opt/clinic-admin/.env.prod (chmod 600), KHÔNG commit.
+# KHÔNG có Postgres riêng: dùng Postgres chung của VM 200 (alias `clinic-db-postgres` trên mạng ngoài `clinic-db`, internal).
+# KHÔNG publish cổng: chỉ ra Internet qua Tailscale Funnel (service `tailscale`, https://clinic-admin.tail57f8f9.ts.net). ADR-002.
 services:
   app:
     image: clinic-admin-app:prod   # tag riêng — không đè image dev
@@ -12,42 +14,73 @@ services:
       APP_NAME: "clinic-admin"
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_URL: https://apps-prod.tail57f8f9.ts.net:8447
+      APP_URL: https://clinic-admin.tail57f8f9.ts.net
       APP_KEY: ${APP_KEY:?}
+      # Kết nối 1 – DB của app (migrate được)
       DB_CONNECTION: pgsql
-      DB_HOST: postgres
+      DB_HOST: clinic-db-postgres
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-clinic_admin}
       DB_USERNAME: ${DB_USERNAME:-clinic_admin}
       DB_PASSWORD: ${DB_PASSWORD:?}
+      # Kết nối 2 – CHỈ ĐỌC view portal.* trong DB nha khoa (clinic-manager ADR-057). Không migration nào chạy trên kết nối này.
+      PORTAL_DB_HOST: clinic-db-postgres
+      PORTAL_DB_PORT: 5432
+      PORTAL_DB_DATABASE: ${PORTAL_DB_DATABASE:-nhakhoa}
+      PORTAL_DB_USERNAME: ${PORTAL_DB_USERNAME:-clinic_admin_ro}
+      PORTAL_DB_PASSWORD: ${PORTAL_DB_PASSWORD:?}
       REDIS_HOST: redis
       REDIS_CLIENT: phpredis
       CACHE_STORE: redis
       SESSION_DRIVER: redis
       QUEUE_CONNECTION: sync
+      # Bảo mật đăng nhập (ADR-002 clinic-admin)
       SESSION_SECURE_COOKIE: "true"
-      SESSION_LIFETIME: 480
+      SESSION_SAME_SITE: lax
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-20}
+      SESSION_LIFETIME: ${SESSION_IDLE_MINUTES:-20}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
       APP_LOCALE: vi
       APP_FALLBACK_LOCALE: en
       LOG_CHANNEL: stderr
-      LOG_LEVEL: warning
+      LOG_LEVEL: info
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-    ports:
-      - "127.0.0.1:8082:8080"   # → sudo tailscale serve --bg --https=8447 http://127.0.0.1:8082
     networks:
       default: {}
-      apps-api:
-        aliases: [clinic-admin-app]   # n8n gọi Data API nội bộ: http://clinic-admin-app:8080/api/data/v1/...
-    restart: always
-
-  postgres:
+      clinic-db: {}
+    mem_limit: 512m
     restart: always
 
   redis:
+    mem_limit: 96m
+    restart: always
+
+  # Tailscale Funnel: node riêng `clinic-admin` (tag:clinic-admin), :443 → http://app:8080. Userspace, không cần NET_ADMIN.
+  tailscale:
+    image: tailscale/tailscale:v1.104.7   # ghim (= bản tailscale host VM 220 lúc viết); nâng = PR
+    hostname: clinic-admin
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}   # chỉ cần lần đầu (state trong volume)
+      TS_HOSTNAME: clinic-admin
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+    volumes:
+      - clinic_admin_tailscale:/var/lib/tailscale
+      - ./docker/tailscale/serve.json:/config/serve.json:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    mem_limit: 128m
     restart: always
 
 networks:
-  apps-api:
-    external: true              # deploy.sh tạo nếu thiếu: docker network create apps-api
+  clinic-db:
+    external: true              # internal; Postgres chung có alias clinic-db-postgres. deploy.sh tạo nếu thiếu.
+
+volumes:
+  clinic_admin_tailscale:
