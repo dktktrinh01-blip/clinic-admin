@@ -1,4 +1,4 @@
-# Chỉ DEV (VM 220) — Docker Compose tự đọc file này. Prod KHÔNG dùng (COMPOSE_FILE=compose.yml:compose.prod.yml).
+# Chỉ DEV (VM 220) — Docker Compose tự đọc file này. Prod KHÔNG dùng (deploy.sh: -f compose.yml -f compose.prod.yml).
 # Cổng chỉ 127.0.0.1 (Docker vượt UFW). Ra tailnet: tailscale serve --bg --https=8447 http://127.0.0.1:8047
 services:
   app:
@@ -13,8 +13,30 @@ services:
       - "127.0.0.1:8047:8080"
     volumes:
       - .:/app                  # code mount để sửa trực tiếp khi dev
+    depends_on:
+      postgres:
+        condition: service_healthy
 
+  # Postgres DEV riêng (prod dùng Postgres chung trên VM 200). Không publish.
+  # Xem: docker compose exec postgres psql -U clinic_admin clinic_admin
   postgres:
-    # Không publish DB. Xem: docker compose exec postgres psql -U clinic_admin clinic_admin
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-clinic_admin}
+      POSTGRES_USER: ${DB_USERNAME:-clinic_admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD trong .env}
+      TZ: Asia/Ho_Chi_Minh
     volumes:
-      - ./docker/postgres/10-create-test-db.sql:/docker-entrypoint-initdb.d/10-create-test-db.sql:ro   # DB clinic_admin_test cho test
+      - clinic_admin_pgdata:/var/lib/postgresql/data
+      # Chạy 1 lần khi volume trống. Volume cũ: docker compose exec postgres psql -U clinic_admin -d postgres -f /docker-entrypoint-initdb.d/<file>
+      - ./docker/postgres/10-create-test-db.sql:/docker-entrypoint-initdb.d/10-create-test-db.sql:ro       # DB clinic_admin_test cho test
+      - ./docker/postgres/20-portal-dev.sql:/docker-entrypoint-initdb.d/20-portal-dev.sql:ro               # DB GIẢ nhakhoa_portal_dev (schema portal)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  clinic_admin_pgdata:

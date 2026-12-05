@@ -1,23 +1,29 @@
 #!/usr/bin/env bash
-# Deploy clinic-admin trên VM 230 (khuôn infra/conventions/template/deploy.sh + Tools Hub).
-# Chạy trong /srv/clinic-admin (bản clone git, kéo bằng user Forgejo deploy-* – chỉ đọc):
-#   ./deploy.sh vYYYY.MM.DD-N        (runner apps-prod gọi khi có tag v*; hoặc phiên hạ tầng chạy tay)
-# Chỉ nhận tag nằm trên origin/main. Entrypoint image prod tự chạy migrate --force + optimize khi khởi động.
-# Network ngoài `apps-api` (n8n gọi http://clinic-admin-app:8080/api/data/v1/...) – tạo nếu thiếu.
-# Lùi bản: ./deploy.sh <tag-truoc>  (migration không tự lùi – dữ liệu trước deploy: backups/pre-<tag>-*.dump, pg_restore).
+# Deploy clinic-admin trên VM 200 (máy app nha khoa) – ADR-002 clinic-admin, khuôn infra/conventions/template/deploy.sh.
+# Chạy trong /opt/clinic-admin (bản clone git, kéo bằng user Forgejo deploy-* – chỉ đọc), dưới user bsdadmin:
+#   ./deploy.sh vYYYY.MM.DD-N     (runner clinic-prod: sudo -n -u bsdadmin /opt/clinic-admin/deploy.sh "<tag>"; hoặc phiên hạ tầng chạy tay)
+# - Chỉ nhận tag nằm trên origin/main.
+# - Postgres DÙNG CHUNG (alias clinic-db-postgres trên mạng ngoài `clinic-db`, internal) – không có postgres trong stack.
+# - Dump DB clinic_admin TRƯỚC deploy → /opt/backups/clinic-admin/ (giữ 10 bản; Synology kéo /opt/backups hằng đêm).
+# - Entrypoint image prod tự chạy migrate --force + optimize khi khởi động; Funnel do service `tailscale` lo.
+# Lùi bản: ./deploy.sh <tag-truoc>  (migration không tự lùi – dữ liệu: pg_restore bản dump pre-<tag>-*.dump, xem runbook).
 main() {
   set -Eeuo pipefail
   local tag="${1:?Dùng: ./deploy.sh vYYYY.MM.DD-N}"
-  local dir log up_url dc
+  local dir log dc backup_dir net pg_image pw db_user db_name
   dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
   log="$HOME/deploy-clinic-admin.log"
-  up_url="${UP_URL:-http://127.0.0.1:8082/up}"
+  backup_dir="${BACKUP_DIR:-/opt/backups/clinic-admin}"
+  net=clinic-db
+  pg_image=postgres:17-alpine          # cùng bản Postgres chung của VM 200 (pg_dump khớp phiên bản)
   cd "$dir"
   exec 9>/tmp/deploy-clinic-admin.lock
   flock -n 9 || { echo "[$(date '+%F %T')] Đang có deploy clinic-admin khác – dừng"; exit 1; }
   exec > >(tee -a "$log") 2>&1
   say() { printf '\n[%s] %s\n' "$(date '+%F %T')" "$*"; }
   dc=(docker compose -p clinic-admin -f compose.yml -f compose.prod.yml --env-file .env.prod)
+  # Đọc 1 biến từ .env.prod (không source cả file, không in ra)
+  envval() { sed -n "s/^$1=//p" .env.prod | tail -n1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"; }
 
   [[ "$tag" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]] || { say "Tag sai dạng: $tag"; exit 1; }
   [[ -f .env.prod ]] || { say "Thiếu .env.prod"; exit 1; }
@@ -28,29 +34,46 @@ main() {
   if ! git merge-base --is-ancestor "$tag" origin/main; then
     say "DỪNG: tag $tag KHÔNG nằm trên origin/main"; exit 1
   fi
-  # Bản lùi dữ liệu: dump DB đang chạy trước khi đổi code / migrate – giữ 5 bản gần nhất trong backups/
-  if [[ -n "$("${dc[@]}" ps -q --status running postgres 2>/dev/null)" ]]; then
-    mkdir -p backups
-    local dump="backups/pre-${tag}-$(date +%Y%m%d-%H%M%S).dump"
-    say "pg_dump → $dump"
-    "${dc[@]}" exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$dump"
-    ls -1t backups/pre-*.dump | tail -n +6 | xargs -r rm -f
+
+  # Mạng tới Postgres chung (internal). Phiên hạ tầng gắn Postgres vào với alias clinic-db-postgres (B6).
+  docker network inspect "$net" >/dev/null 2>&1 || { say "Tạo network $net (internal)"; docker network create --internal "$net" >/dev/null; }
+
+  db_user="$(envval DB_USERNAME)"; db_user="${db_user:-clinic_admin}"
+  db_name="$(envval DB_DATABASE)"; db_name="${db_name:-clinic_admin}"
+  pw="$(envval DB_PASSWORD)"
+  [[ -n "$pw" ]] || { say "Thiếu DB_PASSWORD trong .env.prod"; exit 1; }
+  if ! docker run --rm --network "$net" "$pg_image" pg_isready -q -h clinic-db-postgres -U "$db_user" -d "$db_name"; then
+    say "DỪNG: không tới được clinic-db-postgres trên mạng $net – Postgres chung chưa gắn mạng/alias? (runbook B6)"; exit 1
   fi
+
+  # Bản lùi dữ liệu: dump DB clinic_admin trước khi đổi code / migrate – giữ 10 bản gần nhất
+  mkdir -p "$backup_dir"
+  local dump="$backup_dir/pre-${tag}-$(date +%Y%m%d-%H%M%S).dump"
+  say "pg_dump $db_name → $dump"
+  PGPASSWORD="$pw" docker run --rm -e PGPASSWORD --network "$net" "$pg_image" \
+    pg_dump -h clinic-db-postgres -U "$db_user" -Fc "$db_name" > "$dump.part"
+  mv "$dump.part" "$dump"
+  chmod 600 "$dump"
+  ls -1t "$backup_dir"/pre-*.dump | tail -n +11 | xargs -r rm -f
+  unset pw
+
   git -c advice.detachedHead=false checkout --quiet "$tag"
   git rev-parse HEAD > REVISION
 
-  docker network inspect apps-api >/dev/null 2>&1 || { say "Tạo network apps-api"; docker network create apps-api >/dev/null; }
-
   say "Build image prod"
   "${dc[@]}" build --pull app
-  say "Bật stack (entrypoint: migrate --force + optimize)"
+  say "Bật stack (entrypoint: migrate --force + optimize; tailscale Funnel)"
   "${dc[@]}" up -d --wait --remove-orphans
 
-  say "Kiểm $up_url"
+  say "Kiểm /up trong container app"
   for _ in $(seq 1 30); do
-    curl -fsS -o /dev/null "$up_url" && { say "OK: $tag ($(cut -c1-7 REVISION)) đang chạy – https://apps-prod.tail57f8f9.ts.net:8447"; exit 0; }
+    if "${dc[@]}" exec -T app curl -fsS -o /dev/null http://localhost:8080/up; then
+      say "OK: $tag ($(cut -c1-7 REVISION)) đang chạy – https://clinic-admin.tail57f8f9.ts.net"
+      "${dc[@]}" ps --format '{{.Service}}: {{.State}}' || true
+      exit 0
+    fi
     sleep 2
   done
-  say "LỖI: $up_url không trả 200 – xem 'docker compose -p clinic-admin logs app'; lùi: ./deploy.sh <tag-truoc>"; exit 2
+  say "LỖI: /up không trả 200 – xem '${dc[*]} logs app'; lùi: ./deploy.sh <tag-truoc>"; exit 2
 }
 main "$@"; exit

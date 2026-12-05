@@ -114,4 +114,15 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    | Bảo mật đăng nhập (ADR-002 clinic-admin): khoá tài khoản khi sai nhiều lần (mật khẩu hoặc mã 2FA)
+    | và tự đăng xuất khi không dùng. Bộ đếm nằm trong cache (prod: Redis).
+    */
+    'lockout' => [
+        'max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),
+        'lock_minutes' => (int) env('LOGIN_LOCK_MINUTES', 15),
+    ],
+
+    'idle_minutes' => (int) env('SESSION_IDLE_MINUTES', 20),
+
 ];

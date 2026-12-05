@@ -1,4 +1,4 @@
-# Runbook – deploy lần đầu clinic-admin lên VM 230 (phiên hạ tầng)
+# (CŨ – thay bằng b6-deploy-vm200.md, ADR-002) Runbook – deploy lần đầu clinic-admin lên VM 230
 
 1. `git clone` bằng user `deploy-*` vào `/srv/clinic-admin`.
 2. `.env.prod` (chmod 600) từ `.env.example`: `APP_KEY` (`docker run --rm clinic-admin-app:prod php artisan key:generate --show` sau khi build, hoặc sinh base64 32 byte),

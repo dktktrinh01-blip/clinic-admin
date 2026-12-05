@@ -6,7 +6,7 @@ namespace App\Support;
  * Vai trò phòng khám (nháp clinic-admin-bootstrap mục 2, system-allocation "Phân quyền clinic-admin").
  * - Chủ: tất cả (Gate::before), kể cả phần CHỈ CHỦ (tài khoản, phân quyền, lương người khác, hồ sơ nhân sự chi tiết).
  * - Thư ký/Điều phối/Quản lý: chỉ có quyền module Chủ tick (MODULE_PERMISSIONS) – mở dần.
- * - Lễ tân · Bác sĩ · Phụ tá: không quyền module; thấy việc giao cho mình.
+ * - Lễ tân: xem Lịch hẹn (portal). Bác sĩ · Phụ tá: không quyền module. Mọi người thấy việc giao cho mình.
  */
 final class Roles
 {
@@ -35,8 +35,12 @@ final class Roles
         'documents.view' => 'Giấy tờ & hạn – xem',
         'documents.manage' => 'Giấy tờ & hạn – nhập / sửa / nhập hàng loạt',
         'recipients.manage' => 'Người nhận tin – quản lý',
+        'lich_hen.view' => 'Lịch hẹn (đọc từ app nha khoa, có nhật ký xem) – xem',
     ];
 
     /** Bật sẵn cho Thư ký khi khởi tạo (mở dần: việc + điều phối trước). */
     public const THU_KY_DEFAULT = ['tasks.view_all', 'tasks.manage'];
+
+    /** Bật sẵn cho Lễ tân (migration 2026_12_05_100200): xem lịch hẹn từ portal (ADR-002). */
+    public const LE_TAN_DEFAULT = ['lich_hen.view'];
 }

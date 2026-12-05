@@ -1,7 +1,7 @@
 # ADR-001 – clinic-admin pha 1: stack, vai trò, Giấy tờ & hạn, Việc, Người nhận tin, Data API, PWA
 
 - **Ngày:** 01/12/2026
-- **Trạng thái:** Đã chốt
+- **Trạng thái:** Đã chốt (mục 1 phần prod VM 230 thay bởi ADR-002)
 - **Người quyết định:** anh (chốt nháp 01/12/2026 11:36); chi tiết kỹ thuật: thợ clinic-admin (VM 220) theo lô tổng quản
 - **Nguồn:** `drafts` `clinic/clinic-admin/2026-12-01-clinic-admin-bootstrap.md` (da-chot), `assistant/secretary/2026-12-01-system-allocation.md` (mục "Phân quyền clinic-admin"),
   `infra/conventions` `DATA-ZONES.md`, `DATA-API.md`, `template/data-api/`
